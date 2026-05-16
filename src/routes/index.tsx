@@ -1,9 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  hasSubscribedLocally,
+  markSubscribedLocally,
+  newsletterInputSchema,
+} from "@/lib/newsletter";
+import { ContactSection } from "@/components/ContactSection";
+import { FadeInUp } from "@/components/FadeInUp";
+import { Navbar } from "@/components/Navbar";
+import { site } from "@/lib/site";
+import { subscribeNewsletter } from "@/lib/subscribe-newsletter";
 import heroImg from "@/assets/hero-atelier.jpg";
 import processImg from "@/assets/process-atelier.jpg";
 import vestidoNegro from "@/assets/product-vestido-negro.jpg";
-import vestidoBlanco from "@/assets/product-vestido-blanco.jpg";
+import vestidoBlanco from "@/assets/product-vestido-blanco.png";
 import blusaBlanca from "@/assets/product-blusa-blanca.jpg";
 import blusaNegra from "@/assets/product-blusa-negra.jpg";
 import panuelo from "@/assets/product-accesorio-panuelo.jpg";
@@ -36,6 +47,21 @@ const products: Product[] = [
 ];
 
 const categories: Category[] = ["Todo", "Vestidos", "Blusas", "Accesorios"];
+
+const productLayouts = [
+  "md:col-span-7",
+  "md:col-span-5 md:pt-24",
+  "md:col-span-5 md:col-start-2",
+  "md:col-span-6 md:col-start-7 md:pt-16",
+  "md:col-span-6",
+  "md:col-span-5 md:col-start-8 md:pt-20",
+];
+const productAspects = ["aspect-[4/5]", "aspect-[3/4]", "aspect-[3/4]", "aspect-[4/5]", "aspect-[3/4]", "aspect-[4/5]"];
+
+function productLayoutIndex(id: string) {
+  const i = products.findIndex((p) => p.id === id);
+  return i >= 0 ? i : 0;
+}
 
 const processSteps = [
   { n: "01", title: "Boceto", text: "Exploración de la forma sobre papel de arroz, priorizando el movimiento natural sobre el adorno." },
@@ -70,34 +96,43 @@ function Index() {
   const [category, setCategory] = useState<Category>("Todo");
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [subscribeError, setSubscribeError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const subscribe = useServerFn(subscribeNewsletter);
   const filtered = useMemo(
     () => (category === "Todo" ? products : products.filter((p) => p.category === category)),
     [category]
   );
   const { days, hours, minutes, seconds } = useCountdown();
 
-  const onSubscribe = (e: FormEvent) => {
+  useEffect(() => {
+    if (hasSubscribedLocally()) setSubmitted(true);
+  }, []);
+
+  const onSubscribe = async (e: FormEvent) => {
     e.preventDefault();
-    if (email.includes("@")) {
+    setSubscribeError(null);
+    const parsed = newsletterInputSchema.safeParse({ email });
+    if (!parsed.success) {
+      setSubscribeError(parsed.error.issues[0]?.message ?? "Correo no válido.");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await subscribe({ data: parsed.data });
+      markSubscribedLocally();
       setSubmitted(true);
       setEmail("");
+    } catch {
+      setSubscribeError("No pudimos registrar tu correo. Intenta de nuevo.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
     <main className="min-h-screen bg-background text-foreground selection:bg-foreground selection:text-background">
-      {/* Navigation */}
-      <nav className="fixed top-0 inset-x-0 z-50 px-6 md:px-12 py-6 flex justify-between items-center mix-blend-difference text-background">
-        <span className="text-[10px] font-mono tracking-[0.25em] uppercase">Ciudad de México</span>
-        <a href="#top" className="font-display text-xl md:text-2xl tracking-tight italic">
-          Noma Studio
-        </a>
-        <div className="hidden md:flex gap-8 text-[10px] uppercase tracking-[0.25em] font-medium">
-          <a href="#coleccion" className="hover:opacity-50 transition-opacity duration-500">Colección</a>
-          <a href="#proceso" className="hover:opacity-50 transition-opacity duration-500">Proceso</a>
-          <a href="#proximo" className="hover:opacity-50 transition-opacity duration-500">Próximo</a>
-        </div>
-      </nav>
+      <Navbar />
 
       {/* Hero */}
       <section id="top" className="relative h-screen w-full flex items-center justify-center overflow-hidden bg-foreground">
@@ -127,7 +162,7 @@ function Index() {
       </section>
 
       {/* Manifesto strip */}
-      <section className="border-b border-border">
+      <FadeInUp className="border-b border-border">
         <div className="max-w-7xl mx-auto px-6 md:px-12 py-20 grid grid-cols-1 md:grid-cols-12 gap-8 items-end">
           <span className="md:col-span-3 font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
             Manifiesto — 2026
@@ -136,10 +171,10 @@ function Index() {
             Diseñamos pocas piezas, despacio. Cada prenda es cortada y cosida a mano por una sola artesana, numerada y firmada. Lo que llega a tu armario llega para quedarse.
           </p>
         </div>
-      </section>
+      </FadeInUp>
 
       {/* Collection */}
-      <section id="coleccion" className="max-w-7xl mx-auto px-6 md:px-12 py-28 md:py-40">
+      <FadeInUp id="coleccion" className="max-w-7xl mx-auto px-6 md:px-12 py-28 md:py-40">
         <div className="flex flex-col md:flex-row md:justify-between md:items-end gap-10 mb-16 md:mb-24">
           <div className="max-w-md">
             <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground block mb-6">
@@ -171,22 +206,14 @@ function Index() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-x-8 gap-y-20 md:gap-y-32">
-          {filtered.map((p, i) => {
-            const layouts = [
-              "md:col-span-7",
-              "md:col-span-5 md:pt-24",
-              "md:col-span-5 md:col-start-2",
-              "md:col-span-6 md:col-start-7 md:pt-16",
-              "md:col-span-6",
-              "md:col-span-5 md:col-start-8 md:pt-20",
-            ];
-            const aspects = ["aspect-[4/5]", "aspect-[3/4]", "aspect-[3/4]", "aspect-[4/5]", "aspect-[3/4]", "aspect-[4/5]"];
+          {filtered.map((p) => {
+            const layoutIdx = productLayoutIndex(p.id);
             return (
               <article
                 key={p.id}
-                className={`group ${layouts[i % layouts.length]}`}
+                className={`group ${productLayouts[layoutIdx % productLayouts.length]}`}
               >
-                <div className={`relative overflow-hidden bg-muted ${aspects[i % aspects.length]}`}>
+                <div className={`relative overflow-hidden bg-muted ${productAspects[layoutIdx % productAspects.length]}`}>
                   <img
                     src={p.image}
                     alt={`${p.name} — ${p.material}`}
@@ -216,10 +243,10 @@ function Index() {
             Aún no hay piezas en esta categoría.
           </p>
         )}
-      </section>
+      </FadeInUp>
 
       {/* Process Timeline */}
-      <section id="proceso" className="bg-foreground text-background py-28 md:py-40 overflow-hidden">
+      <FadeInUp id="proceso" className="bg-foreground text-background py-28 md:py-40 overflow-hidden">
         <div className="max-w-7xl mx-auto px-6 md:px-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 lg:gap-12 items-start">
             <div className="lg:col-span-5">
@@ -268,10 +295,10 @@ function Index() {
             </div>
           </div>
         </div>
-      </section>
+      </FadeInUp>
 
       {/* Countdown */}
-      <section id="proximo" className="py-32 md:py-44 text-center px-6">
+      <FadeInUp id="proximo" className="py-32 md:py-44 text-center px-6">
         <span className="font-mono text-[10px] tracking-[0.4em] text-muted-foreground uppercase">
           Próxima Entrega — Serie 05
         </span>
@@ -299,10 +326,10 @@ function Index() {
             </div>
           ))}
         </div>
-      </section>
+      </FadeInUp>
 
       {/* Newsletter */}
-      <section className="border-t border-border">
+      <FadeInUp className="border-t border-border">
         <div className="max-w-5xl mx-auto px-6 md:px-12 py-28 md:py-36 text-center">
           <span className="font-mono text-[10px] tracking-[0.4em] uppercase text-muted-foreground">
             El Círculo
@@ -313,35 +340,49 @@ function Index() {
           <p className="text-sm md:text-base text-muted-foreground max-w-md mx-auto mb-14 leading-relaxed">
             Acceso anticipado a cada nueva tirada, cartas desde el taller y piezas reservadas antes de que existan.
           </p>
-          <form onSubmit={onSubscribe} className="max-w-md mx-auto">
+          <form onSubmit={onSubscribe} className="max-w-md mx-auto" noValidate>
             <div className="flex border-b border-foreground/30 pb-3 focus-within:border-foreground transition-colors">
               <input
                 type="email"
                 required
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                disabled={isSubmitting || submitted}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (subscribeError) setSubscribeError(null);
+                }}
                 placeholder="tu@correo.mx"
                 aria-label="Correo electrónico"
-                className="bg-transparent w-full text-sm outline-none placeholder:text-muted-foreground/50 italic font-display"
+                aria-invalid={subscribeError ? true : undefined}
+                aria-describedby={subscribeError ? "newsletter-error" : submitted ? "newsletter-success" : undefined}
+                className="bg-transparent w-full text-sm outline-none placeholder:text-muted-foreground/50 italic font-display disabled:opacity-50"
               />
               <button
                 type="submit"
-                className="text-[10px] uppercase tracking-[0.3em] font-semibold pl-4 hover:opacity-50 transition-opacity"
+                disabled={isSubmitting || submitted}
+                className="text-[10px] uppercase tracking-[0.3em] font-semibold pl-4 hover:opacity-50 transition-opacity disabled:opacity-30"
               >
-                Unirme
+                {isSubmitting ? "…" : "Unirme"}
               </button>
             </div>
-            {submitted && (
-              <p className="mt-6 text-xs text-muted-foreground italic font-display animate-fade-up">
+            {subscribeError && (
+              <p id="newsletter-error" className="mt-6 text-xs text-muted-foreground italic font-display">
+                {subscribeError}
+              </p>
+            )}
+            {submitted && !subscribeError && (
+              <p id="newsletter-success" className="mt-6 text-xs text-muted-foreground italic font-display animate-fade-up">
                 Gracias. Te escribiremos pronto desde el taller.
               </p>
             )}
           </form>
         </div>
-      </section>
+      </FadeInUp>
+
+      <ContactSection />
 
       {/* Footer */}
-      <footer className="border-t border-border px-6 md:px-12 py-16">
+      <FadeInUp as="footer" className="border-t border-border px-6 md:px-12 py-16">
         <div className="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-12 gap-10">
           <div className="col-span-2 md:col-span-5">
             <div className="font-display text-3xl tracking-tight italic mb-4">Noma Studio</div>
@@ -360,9 +401,31 @@ function Index() {
           <div className="md:col-span-2 space-y-4">
             <h5 className="text-[10px] uppercase tracking-[0.25em] font-semibold">Estudio</h5>
             <ul className="text-xs space-y-2 text-muted-foreground">
-              <li><a href="#" className="hover:text-foreground transition-colors">Instagram</a></li>
-              <li><a href="#" className="hover:text-foreground transition-colors">Journal</a></li>
-              <li><a href="#" className="hover:text-foreground transition-colors">Contacto</a></li>
+              <li>
+                <a
+                  href={site.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-foreground transition-colors"
+                >
+                  Instagram
+                </a>
+              </li>
+              <li>
+                <a
+                  href={site.journal}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-foreground transition-colors"
+                >
+                  Journal
+                </a>
+              </li>
+              <li>
+                <a href="#contacto" className="hover:text-foreground transition-colors">
+                  Contacto
+                </a>
+              </li>
             </ul>
           </div>
           <div className="md:col-span-3 flex md:justify-end items-end">
@@ -371,7 +434,7 @@ function Index() {
             </span>
           </div>
         </div>
-      </footer>
+      </FadeInUp>
     </main>
   );
 }
