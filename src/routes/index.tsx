@@ -49,17 +49,21 @@ const processSteps = [
 const LAUNCH = new Date("2026-07-01T10:00:00-06:00").getTime();
 
 function useCountdown() {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-  const diff = Math.max(0, LAUNCH - now);
+  const diff = now === null ? 0 : Math.max(0, LAUNCH - now);
+  if (now === null) {
+    return { days: 0, hours: 0, minutes: 0, seconds: 0, ready: false };
+  }
   const days = Math.floor(diff / 86_400_000);
   const hours = Math.floor((diff % 86_400_000) / 3_600_000);
   const minutes = Math.floor((diff % 3_600_000) / 60_000);
   const seconds = Math.floor((diff % 60_000) / 1000);
-  return { days, hours, minutes, seconds };
+  return { days, hours, minutes, seconds, ready: true };
 }
 
 function pad(n: number) {
