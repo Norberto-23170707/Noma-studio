@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   hasSubscribedLocally,
@@ -10,7 +9,6 @@ import { ContactSection } from "@/components/ContactSection";
 import { FadeInUp } from "@/components/FadeInUp";
 import { Navbar } from "@/components/Navbar";
 import { site } from "@/lib/site";
-import { subscribeNewsletter } from "@/lib/subscribe-newsletter";
 import heroImg from "@/assets/hero-atelier.jpg";
 import processImg from "@/assets/process-atelier.jpg";
 import vestidoNegro from "@/assets/product-vestido-negro.jpg";
@@ -102,7 +100,6 @@ function Index() {
   const [submitted, setSubmitted] = useState(false);
   const [subscribeError, setSubscribeError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const subscribe = useServerFn(subscribeNewsletter);
   const filtered = useMemo(
     () => (category === "Todo" ? products : products.filter((p) => p.category === category)),
     [category]
@@ -123,7 +120,14 @@ function Index() {
     }
     setIsSubmitting(true);
     try {
-      await subscribe({ data: parsed.data });
+      const res = await fetch("/api/subscribe-newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: parsed.data.email }),
+      });
+      if (!res.ok) {
+        throw new Error("Subscribe failed");
+      }
       markSubscribedLocally();
       setSubmitted(true);
       setEmail("");
